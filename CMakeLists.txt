@@ -11,10 +11,15 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # Database Engine
 add_library(edb STATIC
     src/database.c
+    src/storage/storage.c
 )
 
 target_include_directories(edb PUBLIC
     ${PROJECT_SOURCE_DIR}/include
+)
+
+target_include_directories(edb PRIVATE
+    ${PROJECT_SOURCE_DIR}/src
 )
 
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
@@ -38,6 +43,7 @@ target_link_libraries(edb_cli PRIVATE edb)
 include(CTest)
 
 if(BUILD_TESTING)
+    # Database Test
     add_executable(edb_test
         tests/test_database.c
     )
@@ -45,4 +51,17 @@ if(BUILD_TESTING)
     target_link_libraries(edb_test PRIVATE edb)
 
     add_test(NAME DatabaseTest COMMAND edb_test)
+
+    # Storage Test
+    add_executable(edb_storage_test
+        tests/test_storage.c
+    )
+
+    target_include_directories(edb_storage_test PRIVATE
+        ${PROJECT_SOURCE_DIR}/src
+    )
+
+    target_link_libraries(edb_storage_test PRIVATE edb)
+
+    add_test(NAME StorageTest COMMAND edb_storage_test)
 endif()

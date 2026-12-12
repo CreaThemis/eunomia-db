@@ -1,11 +1,11 @@
 #include <edb/database.h>
 
-#include <errno.h>
-#include <stdio.h>
 #include <stdlib.h>
 
+#include "storage/storage.h"
+
 struct edb_database {
-    FILE *file;
+    edb_storage_t *storage;
 };
 
 edb_result_t edb_open(const char *path, edb_database_t **db) {
@@ -25,15 +25,11 @@ edb_result_t edb_open(const char *path, edb_database_t **db) {
         return EDB_ERROR_OUT_OF_MEMORY;
     }
 
-    instance->file = fopen(path, "r+b");
+    edb_result_t result = edb_storage_open(path, &instance->storage);
 
-    if (instance->file == NULL && errno == ENOENT) {
-        instance->file = fopen(path, "a+b");
-    }
-
-    if (instance->file == NULL) {
+    if (result != EDB_OK) {
         free(instance);
-        return EDB_ERROR_IO;
+        return result;
     }
 
     *db = instance;
@@ -46,9 +42,9 @@ edb_result_t edb_close(edb_database_t *db) {
         return EDB_ERROR_INVALID_ARG;
     }
 
-    int result = fclose(db->file);
+    edb_result_t result = edb_storage_close(db->storage);
 
     free(db);
 
-    return result == 0 ? EDB_OK : EDB_ERROR_IO;
+    return result;
 }
