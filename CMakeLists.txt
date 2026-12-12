@@ -6,12 +6,43 @@ set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
-add_library(edb STATIC src/database.c)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-target_include_directories(edb PUBLIC include)
+# Database Engine
+add_library(edb STATIC
+    src/database.c
+)
 
-target_compile_options(edb PRIVATE
+target_include_directories(edb PUBLIC
+    ${PROJECT_SOURCE_DIR}/include
+)
+
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(edb PRIVATE
         -Wall
         -Wextra
         -Wpedantic
+    )
+elseif(MSVC)
+    target_compile_options(edb PRIVATE /W4)
+endif()
+
+# CLI
+add_executable(edb_cli
+    cli/main.c
 )
+
+target_link_libraries(edb_cli PRIVATE edb)
+
+# Tests
+include(CTest)
+
+if(BUILD_TESTING)
+    add_executable(edb_test
+        tests/test_database.c
+    )
+
+    target_link_libraries(edb_test PRIVATE edb)
+
+    add_test(NAME DatabaseTest COMMAND edb_test)
+endif()
