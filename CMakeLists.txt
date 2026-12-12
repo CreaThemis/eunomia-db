@@ -12,6 +12,8 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 add_library(edb STATIC
     src/database.c
     src/storage/storage.c
+    src/core/serialize.c
+    src/memory/pointer.c
 )
 
 target_include_directories(edb PUBLIC
@@ -64,4 +66,19 @@ if(BUILD_TESTING)
     target_link_libraries(edb_storage_test PRIVATE edb)
 
     add_test(NAME StorageTest COMMAND edb_storage_test)
+
+    # Pointer Test
+    add_executable(edb_pointer_test
+        tests/test_pointer.c
+    )
+
+    target_include_directories(edb_pointer_test PRIVATE
+        ${PROJECT_SOURCE_DIR}/src
+    )
+
+    target_link_libraries(edb_pointer_test PRIVATE edb)
+
+    add_test(NAME PointerTest COMMAND edb_pointer_test)
+
+
 endif()
