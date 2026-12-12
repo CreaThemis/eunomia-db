@@ -14,7 +14,7 @@
 #endif
 
 struct edb_storage {
-    FILE *file;
+    EDB_PTR(FILE, 1) file;
 };
 
 #if defined(_WIN32)

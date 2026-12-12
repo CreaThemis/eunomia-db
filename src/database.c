@@ -2,13 +2,14 @@
 
 #include <stdlib.h>
 
+#include "memory/pointer_types.h"
 #include "storage/storage.h"
 
 struct edb_database {
-    edb_storage_t *storage;
+    EDB_PTR(edb_storage_t, 1) storage;
 };
 
-edb_result_t edb_open(const char *path, edb_database_t **db) {
+edb_result_t edb_open(EDB_PTR(const char, 1) path, EDB_PTR(edb_database_t, 2) db) {
     if (db == NULL) {
         return EDB_ERROR_INVALID_ARG;
     }
@@ -19,7 +20,7 @@ edb_result_t edb_open(const char *path, edb_database_t **db) {
         return EDB_ERROR_INVALID_ARG;
     }
 
-    edb_database_t *instance = calloc(1, sizeof(*instance));
+    EDB_PTR(edb_database_t, 1) instance = calloc(1, sizeof(*instance));
 
     if (instance == NULL) {
         return EDB_ERROR_OUT_OF_MEMORY;
@@ -37,7 +38,7 @@ edb_result_t edb_open(const char *path, edb_database_t **db) {
     return EDB_OK;
 }
 
-edb_result_t edb_close(edb_database_t *db) {
+edb_result_t edb_close(EDB_PTR(edb_database_t, 1) db) {
     if (db == NULL) {
         return EDB_ERROR_INVALID_ARG;
     }

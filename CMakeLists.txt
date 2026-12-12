@@ -80,5 +80,16 @@ if(BUILD_TESTING)
 
     add_test(NAME PointerTest COMMAND edb_pointer_test)
 
+    # Serialization Test
+    add_executable(edb_serialize_test
+        tests/test_serialize.c
+    )
 
+    target_include_directories(edb_serialize_test PRIVATE
+        ${PROJECT_SOURCE_DIR}/src
+    )
+
+    target_link_libraries(edb_serialize_test PRIVATE edb)
+
+    add_test(NAME SerializeTest COMMAND edb_serialize_test)
 endif()
