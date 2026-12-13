@@ -15,6 +15,7 @@ add_library(edb STATIC
     src/storage/file_header.c
     src/memory/pointer.c
     src/core/serialize.c
+    src/core/value.c
     src/pager/pager.c
 )
 
@@ -125,5 +126,21 @@ if(BUILD_TESTING)
     add_test(
         NAME PagerTest
         COMMAND edb_pager_test
+    )
+    # Value Test
+
+    add_executable(edb_value_test
+        tests/test_value.c
+    )
+
+    target_include_directories(edb_value_test PRIVATE
+        ${PROJECT_SOURCE_DIR}/src
+    )
+
+    target_link_libraries(edb_value_test PRIVATE edb)
+
+    add_test(
+        NAME ValueTest
+        COMMAND edb_value_test
     )
 endif()
