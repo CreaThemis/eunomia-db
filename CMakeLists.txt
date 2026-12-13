@@ -15,6 +15,7 @@ add_library(edb STATIC
     src/storage/file_header.c
     src/memory/pointer.c
     src/core/serialize.c
+    src/pager/pager.c
 )
 
 target_include_directories(edb PUBLIC
@@ -94,8 +95,7 @@ if(BUILD_TESTING)
 
     add_test(NAME SerializeTest COMMAND edb_serialize_test)
 
-        # File Header Test
-
+    # File Header Test
     add_executable(edb_file_header_test
         tests/test_file_header.c
     )
@@ -109,5 +109,21 @@ if(BUILD_TESTING)
     add_test(
         NAME FileHeaderTest
         COMMAND edb_file_header_test
+    )
+
+    # Pager Test
+    add_executable(edb_pager_test
+        tests/test_pager.c
+    )
+
+    target_include_directories(edb_pager_test PRIVATE
+        ${PROJECT_SOURCE_DIR}/src
+    )
+
+    target_link_libraries(edb_pager_test PRIVATE edb)
+
+    add_test(
+        NAME PagerTest
+        COMMAND edb_pager_test
     )
 endif()

@@ -3,11 +3,14 @@
 #include <stdlib.h>
 
 #include "memory/pointer_types.h"
+#include "pager/pager.h"
 #include "storage/file_header.h"
 #include "storage/storage.h"
 
 struct edb_database {
     EDB_PTR(edb_storage_t, 1) storage;
+    EDB_PTR(edb_pager_t, 1) pager;
+
     edb_file_header_t header;
 };
 
@@ -93,8 +96,13 @@ edb_result_t edb_open(EDB_PTR(const char, 1) path, EDB_PTR(edb_database_t, 2) db
         }
     }
 
+    if (result == EDB_OK) {
+        result = edb_pager_open(instance->storage, &instance->header, &instance->pager);
+    }
+
     if (result != EDB_OK) {
         edb_storage_close(instance->storage);
+
         free(instance);
 
         return result;
@@ -110,9 +118,15 @@ edb_result_t edb_close(EDB_PTR(edb_database_t, 1) db) {
         return EDB_ERROR_INVALID_ARG;
     }
 
-    edb_result_t result = edb_storage_close(db->storage);
+    edb_result_t pager_result = edb_pager_close(db->pager);
+
+    edb_result_t storage_result = edb_storage_close(db->storage);
 
     free(db);
 
-    return result;
+    if (pager_result != EDB_OK) {
+        return pager_result;
+    }
+
+    return storage_result;
 }
