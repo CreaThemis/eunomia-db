@@ -11,12 +11,19 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # Database Engine
 add_library(edb STATIC
     src/database.c
+
     src/storage/storage.c
     src/storage/file_header.c
+
     src/memory/pointer.c
+
     src/core/serialize.c
     src/core/value.c
+    src/core/value_codec.c
+
     src/pager/pager.c
+
+    src/record/record.c
 )
 
 target_include_directories(edb PUBLIC
@@ -127,8 +134,8 @@ if(BUILD_TESTING)
         NAME PagerTest
         COMMAND edb_pager_test
     )
-    # Value Test
 
+    # Value Test
     add_executable(edb_value_test
         tests/test_value.c
     )
@@ -142,5 +149,37 @@ if(BUILD_TESTING)
     add_test(
         NAME ValueTest
         COMMAND edb_value_test
+    )
+
+    # Value Codec Test
+    add_executable(edb_value_codec_test
+        tests/test_value_codec.c
+    )
+
+    target_include_directories(edb_value_codec_test PRIVATE
+        ${PROJECT_SOURCE_DIR}/src
+    )
+
+    target_link_libraries(edb_value_codec_test PRIVATE edb)
+
+    add_test(
+        NAME ValueCodecTest
+        COMMAND edb_value_codec_test
+    )
+
+    # Record Test
+    add_executable(edb_record_test
+        tests/test_record.c
+    )
+
+    target_include_directories(edb_record_test PRIVATE
+        ${PROJECT_SOURCE_DIR}/src
+    )
+
+    target_link_libraries(edb_record_test PRIVATE edb)
+
+    add_test(
+        NAME RecordTest
+        COMMAND edb_record_test
     )
 endif()
