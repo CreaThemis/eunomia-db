@@ -12,18 +12,24 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 add_library(edb STATIC
     src/database.c
 
-    src/storage/storage.c
-    src/storage/file_header.c
-
-    src/memory/pointer.c
-
+    # Core
     src/core/serialize.c
     src/core/value.c
     src/core/value_codec.c
 
+    # Memory
+    src/memory/pointer.c
+
+    # Storage
+    src/storage/storage.c
+    src/storage/file_header.c
+
+    # Pager
     src/pager/pager.c
 
+    # Record
     src/record/record.c
+    src/record/record_codec.c
 )
 
 target_include_directories(edb PUBLIC
@@ -181,5 +187,21 @@ if(BUILD_TESTING)
     add_test(
         NAME RecordTest
         COMMAND edb_record_test
+    )
+
+    # Record Codec Test
+    add_executable(edb_record_codec_test
+        tests/test_record_codec.c
+    )
+
+    target_include_directories(edb_record_codec_test PRIVATE
+        ${PROJECT_SOURCE_DIR}/src
+    )
+
+    target_link_libraries(edb_record_codec_test PRIVATE edb)
+
+    add_test(
+        NAME RecordCodecTest
+        COMMAND edb_record_codec_test
     )
 endif()

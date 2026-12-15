@@ -249,10 +249,11 @@ edb_result_t edb_value_decode(EDB_PTR(const uint8_t, 1) buffer, size_t buffer_si
 
         const uint32_t encoded_length = edb_read_u32_le(buffer + EDB_VALUE_TAG_SIZE);
 
-        if ((uint64_t)encoded_length > (uint64_t)SIZE_MAX) {
+#if SIZE_MAX < UINT32_MAX
+        if (encoded_length > SIZE_MAX) {
             return EDB_ERROR_CORRUPTED;
         }
-
+#endif
         const size_t payload_size = (size_t)encoded_length;
 
         if (payload_size > buffer_size - EDB_VALUE_VARIABLE_HEADER_SIZE) {
