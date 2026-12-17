@@ -105,6 +105,7 @@ $RECYCLE.BIN/
 .AppleDouble
 .LSOverride
 ._*
+.cache/clangd/index
 
 # ========================================
 # Linux
