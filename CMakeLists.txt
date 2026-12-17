@@ -37,6 +37,10 @@ add_library(edb STATIC
     src/record/record_codec.c
     src/record/record_page.c
     src/record/record_store.c
+
+    # Schema
+    src/schema/schema.c
+    src/schema/schema_codec.c
 )
 
 target_include_directories(edb PUBLIC
@@ -242,5 +246,37 @@ if(BUILD_TESTING)
     add_test(
         NAME RecordStoreTest
         COMMAND edb_record_store_test
+    )
+
+    # Schema Test
+    add_executable(edb_schema_test
+        tests/test_schema.c
+    )
+
+    target_include_directories(edb_schema_test PRIVATE
+        ${PROJECT_SOURCE_DIR}/src
+    )
+
+    target_link_libraries(edb_schema_test PRIVATE edb)
+
+    add_test(
+        NAME SchemaTest
+        COMMAND edb_schema_test
+    )
+
+    # Schema Codec Test
+    add_executable(edb_schema_codec_test
+        tests/test_schema_codec.c
+    )
+
+    target_include_directories(edb_schema_codec_test PRIVATE
+        ${PROJECT_SOURCE_DIR}/src
+    )
+
+    target_link_libraries(edb_schema_codec_test PRIVATE edb)
+
+    add_test(
+        NAME SchemaCodecTest
+        COMMAND edb_schema_codec_test
     )
 endif()
