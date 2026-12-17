@@ -31,6 +31,12 @@ add_library(edb STATIC
     src/record/record.c
     src/record/record_codec.c
     src/record/record_page.c
+
+    # Record
+    src/record/record.c
+    src/record/record_codec.c
+    src/record/record_page.c
+    src/record/record_store.c
 )
 
 target_include_directories(edb PUBLIC
@@ -211,7 +217,6 @@ if(BUILD_TESTING)
         COMMAND edb_record_page_test
     )
 
-
     target_include_directories(edb_record_codec_test PRIVATE
         ${PROJECT_SOURCE_DIR}/src
     )
@@ -221,5 +226,21 @@ if(BUILD_TESTING)
     add_test(
         NAME RecordCodecTest
         COMMAND edb_record_codec_test
+    )
+
+    # Record Store Test
+    add_executable(edb_record_store_test
+        tests/test_record_store.c
+    )
+
+    target_include_directories(edb_record_store_test PRIVATE
+        ${PROJECT_SOURCE_DIR}/src
+    )
+
+    target_link_libraries(edb_record_store_test PRIVATE edb)
+
+    add_test(
+        NAME RecordStoreTest
+        COMMAND edb_record_store_test
     )
 endif()

@@ -4,15 +4,19 @@
 
 #include "memory/pointer_types.h"
 #include "pager/pager.h"
+#include "record/record_store.h"
 #include "storage/file_header.h"
 #include "storage/storage.h"
 
 struct edb_database {
     EDB_PTR(edb_storage_t, 1) storage;
     EDB_PTR(edb_pager_t, 1) pager;
+    EDB_PTR(edb_record_store_t, 1) record_store;
 
     edb_file_header_t header;
 };
+
+/* Database initialization */
 
 static edb_result_t edb_database_initialize(EDB_PTR(edb_database_t, 1) db) {
     edb_result_t result = edb_file_header_init(&db->header);
@@ -38,6 +42,8 @@ static edb_result_t edb_database_initialize(EDB_PTR(edb_database_t, 1) db) {
     return edb_storage_flush(db->storage);
 }
 
+/* Existing database loading */
+
 static edb_result_t edb_database_load(EDB_PTR(edb_database_t, 1) db, uint64_t file_size) {
     if (file_size < EDB_DEFAULT_PAGE_SIZE) {
         return EDB_ERROR_CORRUPTED;
@@ -47,6 +53,10 @@ static edb_result_t edb_database_load(EDB_PTR(edb_database_t, 1) db, uint64_t fi
 
     if (result != EDB_OK) {
         return result;
+    }
+
+    if (db->header.page_size != EDB_DEFAULT_PAGE_SIZE) {
+        return EDB_ERROR_CORRUPTED;
     }
 
     if (file_size % db->header.page_size != 0) {
@@ -59,6 +69,30 @@ static edb_result_t edb_database_load(EDB_PTR(edb_database_t, 1) db, uint64_t fi
 
     return EDB_OK;
 }
+
+/* Internal resource cleanup */
+
+static void edb_database_cleanup(EDB_PTR(edb_database_t, 1) db) {
+    if (db == NULL) {
+        return;
+    }
+
+    if (db->record_store != NULL) {
+        edb_record_store_close(db->record_store);
+    }
+
+    if (db->pager != NULL) {
+        edb_pager_close(db->pager);
+    }
+
+    if (db->storage != NULL) {
+        edb_storage_close(db->storage);
+    }
+
+    free(db);
+}
+
+/* Database lifecycle */
 
 edb_result_t edb_open(EDB_PTR(const char, 1) path, EDB_PTR(edb_database_t, 2) db) {
     if (db == NULL) {
@@ -77,34 +111,54 @@ edb_result_t edb_open(EDB_PTR(const char, 1) path, EDB_PTR(edb_database_t, 2) db
         return EDB_ERROR_OUT_OF_MEMORY;
     }
 
+    /* Open storage */
+
     edb_result_t result = edb_storage_open(path, &instance->storage);
 
     if (result != EDB_OK) {
-        free(instance);
+        edb_database_cleanup(instance);
         return result;
     }
+
+    /* Read database file size */
 
     uint64_t file_size = 0;
 
     result = edb_storage_size(instance->storage, &file_size);
 
-    if (result == EDB_OK) {
-        if (file_size == 0) {
-            result = edb_database_initialize(instance);
-        } else {
-            result = edb_database_load(instance, file_size);
-        }
+    if (result != EDB_OK) {
+        edb_database_cleanup(instance);
+        return result;
     }
 
-    if (result == EDB_OK) {
-        result = edb_pager_open(instance->storage, &instance->header, &instance->pager);
+    /* Initialize or load database metadata */
+
+    if (file_size == 0) {
+        result = edb_database_initialize(instance);
+    } else {
+        result = edb_database_load(instance, file_size);
     }
 
     if (result != EDB_OK) {
-        edb_storage_close(instance->storage);
+        edb_database_cleanup(instance);
+        return result;
+    }
 
-        free(instance);
+    /* Open pager */
 
+    result = edb_pager_open(instance->storage, &instance->header, &instance->pager);
+
+    if (result != EDB_OK) {
+        edb_database_cleanup(instance);
+        return result;
+    }
+
+    /* Open record store */
+
+    result = edb_record_store_open(instance->pager, &instance->record_store);
+
+    if (result != EDB_OK) {
+        edb_database_cleanup(instance);
         return result;
     }
 
@@ -118,11 +172,17 @@ edb_result_t edb_close(EDB_PTR(edb_database_t, 1) db) {
         return EDB_ERROR_INVALID_ARG;
     }
 
+    edb_result_t record_store_result = edb_record_store_close(db->record_store);
+
     edb_result_t pager_result = edb_pager_close(db->pager);
 
     edb_result_t storage_result = edb_storage_close(db->storage);
 
     free(db);
+
+    if (record_store_result != EDB_OK) {
+        return record_store_result;
+    }
 
     if (pager_result != EDB_OK) {
         return pager_result;
