@@ -26,11 +26,7 @@ add_library(edb STATIC
 
     # Pager
     src/pager/pager.c
-
-    # Record
-    src/record/record.c
-    src/record/record_codec.c
-    src/record/record_page.c
+    src/pager/page_type.c
 
     # Record
     src/record/record.c
@@ -278,5 +274,21 @@ if(BUILD_TESTING)
     add_test(
         NAME SchemaCodecTest
         COMMAND edb_schema_codec_test
+    )
+
+    # Page Type Test
+    add_executable(edb_page_type_test
+        tests/test_page_type.c
+    )
+
+    target_include_directories(edb_page_type_test PRIVATE
+        ${PROJECT_SOURCE_DIR}/src
+    )
+
+    target_link_libraries(edb_page_type_test PRIVATE edb)
+
+    add_test(
+        NAME PageTypeTest
+        COMMAND edb_page_type_test
     )
 endif()

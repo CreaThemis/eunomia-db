@@ -2,6 +2,7 @@
 
 #include <stdlib.h>
 
+#include "pager/page_type.h"
 #include "record/record_codec.h"
 
 struct edb_record_store {
@@ -77,6 +78,37 @@ static edb_result_t edb_record_store_write_record(EDB_PTR(edb_record_store_t, 1)
     return EDB_OK;
 }
 
+static edb_result_t edb_record_store_is_record_page(EDB_PTR(const edb_page_t, 1) page, EDB_PTR(int, 1) is_record) {
+    if (is_record == NULL) {
+        return EDB_ERROR_INVALID_ARG;
+    }
+
+    *is_record = 0;
+
+    edb_page_type_t type = EDB_PAGE_TYPE_UNKNOWN;
+
+    edb_result_t result = edb_page_get_type(page, &type);
+
+    if (result != EDB_OK) {
+        return result;
+    }
+
+    switch (type) {
+    case EDB_PAGE_TYPE_RECORD:
+        *is_record = 1;
+
+        return EDB_OK;
+
+    case EDB_PAGE_TYPE_SCHEMA:
+        return EDB_OK;
+
+    case EDB_PAGE_TYPE_UNINITIALIZED:
+    case EDB_PAGE_TYPE_METADATA:
+    case EDB_PAGE_TYPE_UNKNOWN:
+    default:
+        return EDB_ERROR_CORRUPTED;
+    }
+}
 /* Record operations */
 
 edb_result_t edb_record_store_insert(EDB_PTR(edb_record_store_t, 1) store, EDB_PTR(const edb_record_t, 1) record,
@@ -119,10 +151,16 @@ edb_result_t edb_record_store_insert(EDB_PTR(edb_record_store_t, 1) store, EDB_P
             return result;
         }
 
-        result = edb_record_page_validate(&page);
+        int is_record = 0;
+
+        result = edb_record_store_is_record_page(&page, &is_record);
 
         if (result != EDB_OK) {
             return result;
+        }
+
+        if (!is_record) {
+            continue;
         }
 
         size_t free_space = 0;
@@ -139,7 +177,6 @@ edb_result_t edb_record_store_insert(EDB_PTR(edb_record_store_t, 1) store, EDB_P
 
         return edb_record_store_write_record(store, &page, record, record_id);
     }
-
     /* Allocate a new record page */
 
     result = edb_pager_allocate(store->pager, &page);
@@ -185,6 +222,18 @@ edb_result_t edb_record_store_get(EDB_PTR(edb_record_store_t, 1) store, edb_reco
         return result;
     }
 
+    int is_record = 0;
+
+    result = edb_record_store_is_record_page(&page, &is_record);
+
+    if (result != EDB_OK) {
+        return result;
+    }
+
+    if (!is_record) {
+        return EDB_ERROR_TYPE_MISMATCH;
+    }
+
     uint16_t count = 0;
 
     result = edb_record_page_count(&page, &count);
@@ -224,6 +273,18 @@ edb_result_t edb_record_store_count(EDB_PTR(edb_record_store_t, 1) store, EDB_PT
 
         if (result != EDB_OK) {
             return result;
+        }
+
+        int is_record = 0;
+
+        result = edb_record_store_is_record_page(&page, &is_record);
+
+        if (result != EDB_OK) {
+            return result;
+        }
+
+        if (!is_record) {
+            continue;
         }
 
         uint16_t record_count = 0;

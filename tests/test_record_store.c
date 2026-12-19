@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "core/value.h"
+#include "pager/page_type.h"
 #include "pager/pager.h"
 #include "record/record.h"
 #include "record/record_store.h"
@@ -550,6 +551,128 @@ static void test_invalid_arguments(void) {
     teardown(&context);
 }
 
+static void test_mixed_page_types(void) {
+    test_context_t context;
+
+    setup(&context);
+
+    /* Allocate a synthetic schema page. */
+
+    edb_page_t schema_page = {0};
+
+    CHECK(edb_pager_allocate(context.pager, &schema_page) == EDB_OK);
+
+    CHECK(schema_page.id == 1);
+
+    memcpy(schema_page.data, EDB_PAGE_MAGIC_SCHEMA, EDB_PAGE_MAGIC_SIZE);
+
+    CHECK(edb_pager_write(context.pager, &schema_page) == EDB_OK);
+
+    /* Insert a record after the schema page. */
+
+    EDB_PTR(edb_record_t, 1) record = create_record(42, "Mixed pages");
+
+    edb_record_id_t record_id = {0};
+
+    CHECK(edb_record_store_insert(context.store, record, &record_id) == EDB_OK);
+
+    CHECK(record_id.page_id == 2);
+    CHECK(record_id.slot_id == 0);
+
+    CHECK(edb_record_destroy(record) == EDB_OK);
+
+    /* Count only records. */
+
+    uint64_t count = 0;
+
+    CHECK(edb_record_store_count(context.store, &count) == EDB_OK);
+
+    CHECK(count == 1);
+
+    /* Read the record. */
+
+    EDB_PTR(edb_record_t, 1) loaded = NULL;
+
+    CHECK(edb_record_store_get(context.store, record_id, &loaded) == EDB_OK);
+
+    verify_record(loaded, 42, "Mixed pages");
+
+    CHECK(edb_record_destroy(loaded) == EDB_OK);
+
+    loaded = NULL;
+
+    /* Reject a schema page as a record location. */
+
+    edb_record_id_t invalid_id = {0};
+
+    invalid_id.page_id = schema_page.id;
+    invalid_id.slot_id = 0;
+
+    CHECK(edb_record_store_get(context.store, invalid_id, &loaded) == EDB_ERROR_TYPE_MISMATCH);
+
+    CHECK(loaded == NULL);
+
+    /* Ensure the schema page was not modified. */
+
+    edb_page_t actual = {0};
+
+    CHECK(edb_pager_read(context.pager, schema_page.id, &actual) == EDB_OK);
+
+    CHECK(memcmp(schema_page.data, actual.data, EDB_PAGE_SIZE) == 0);
+
+    /* Verify persistence. */
+
+    CHECK(edb_record_store_flush(context.store) == EDB_OK);
+
+    close_context(&context);
+    reopen_context(&context);
+
+    CHECK(edb_record_store_count(context.store, &count) == EDB_OK);
+
+    CHECK(count == 1);
+
+    CHECK(edb_record_store_get(context.store, record_id, &loaded) == EDB_OK);
+
+    verify_record(loaded, 42, "Mixed pages");
+
+    CHECK(edb_record_destroy(loaded) == EDB_OK);
+
+    teardown(&context);
+}
+
+static void test_unknown_page_type(void) {
+    test_context_t context;
+
+    setup(&context);
+
+    edb_page_t page = {0};
+
+    CHECK(edb_pager_allocate(context.pager, &page) == EDB_OK);
+
+    memcpy(page.data, "XXXX", 4);
+
+    CHECK(edb_pager_write(context.pager, &page) == EDB_OK);
+
+    uint64_t count = 999;
+
+    CHECK(edb_record_store_count(context.store, &count) == EDB_ERROR_CORRUPTED);
+
+    CHECK(count == 0);
+
+    EDB_PTR(edb_record_t, 1) record = create_record(42, "Unknown page");
+
+    edb_record_id_t record_id = {0};
+
+    CHECK(edb_record_store_insert(context.store, record, &record_id) == EDB_ERROR_CORRUPTED);
+
+    CHECK(record_id.page_id == EDB_METADATA_PAGE_ID);
+
+    CHECK(edb_pager_page_count(context.pager) == 2);
+
+    CHECK(edb_record_destroy(record) == EDB_OK);
+
+    teardown(&context);
+}
 int main(void) {
     test_open_close();
     test_empty_store();
@@ -561,6 +684,8 @@ int main(void) {
     test_oversized_record();
     test_invalid_record_id();
     test_invalid_arguments();
+    test_mixed_page_types();
+    test_unknown_page_type();
 
     printf("All record store tests passed.\n");
 
