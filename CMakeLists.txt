@@ -38,6 +38,7 @@ add_library(edb STATIC
  src/schema/schema.c
  src/schema/schema_codec.c
  src/schema/schema_page.c
+ src/schema/schema_store.c
 )
 
 target_include_directories(edb PUBLIC
@@ -307,5 +308,21 @@ if(BUILD_TESTING)
  add_test(
   NAME SchemaPageTest
   COMMAND edb_schema_page_test
+ )
+
+ # Schema Store Test
+ add_executable(edb_schema_store_test
+  tests/test_schema_store.c
+ )
+
+ target_include_directories(edb_schema_store_test PRIVATE
+  ${PROJECT_SOURCE_DIR}/src
+ )
+
+ target_link_libraries(edb_schema_store_test PRIVATE edb)
+
+ add_test(
+  NAME SchemaStoreTest
+  COMMAND edb_schema_store_test
  )
 endif()
