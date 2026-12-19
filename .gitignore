@@ -24,6 +24,7 @@ Testing/
 .ninja_log
 build.ninja
 rules.ninja
+/build-ninja/
 
 # ========================================
 # Compiled objects
