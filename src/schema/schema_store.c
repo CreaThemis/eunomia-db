@@ -384,3 +384,53 @@ edb_result_t edb_schema_store_flush(EDB_PTR(edb_schema_store_t, 1) store) {
 
     return edb_pager_flush(store->pager);
 }
+
+/* Persistent root operations */
+
+edb_result_t edb_schema_store_save_root(EDB_PTR(edb_schema_store_t, 1) store, EDB_PTR(const edb_schema_t, 1) schema) {
+    if (store == NULL || schema == NULL) {
+        return EDB_ERROR_INVALID_ARG;
+    }
+
+    edb_page_id_t root_page_id = EDB_INVALID_PAGE_ID;
+
+    edb_result_t result = edb_schema_store_save(store, schema, &root_page_id);
+
+    if (result != EDB_OK) {
+        return result;
+    }
+
+    return edb_pager_set_schema_root(store->pager, root_page_id);
+}
+
+edb_result_t edb_schema_store_load_root(EDB_PTR(edb_schema_store_t, 1) store, EDB_PTR(edb_schema_t, 2) schema) {
+    if (schema == NULL) {
+        return EDB_ERROR_INVALID_ARG;
+    }
+
+    *schema = NULL;
+
+    if (store == NULL) {
+        return EDB_ERROR_INVALID_ARG;
+    }
+
+    edb_page_id_t root_page_id = EDB_INVALID_PAGE_ID;
+
+    edb_result_t result = edb_pager_get_schema_root(store->pager, &root_page_id);
+
+    if (result != EDB_OK) {
+        return result;
+    }
+
+    if (root_page_id == EDB_INVALID_PAGE_ID) {
+        return EDB_ERROR_NOT_FOUND;
+    }
+
+    result = edb_schema_store_load(store, root_page_id, schema);
+
+    if (result == EDB_ERROR_NOT_FOUND || result == EDB_ERROR_INVALID_ARG || result == EDB_ERROR_TYPE_MISMATCH) {
+        return EDB_ERROR_CORRUPTED;
+    }
+
+    return result;
+}

@@ -5,6 +5,7 @@
 #include "memory/pointer_types.h"
 #include "pager/pager.h"
 #include "record/record_store.h"
+#include "schema/schema_store.h"
 #include "storage/file_header.h"
 #include "storage/storage.h"
 
@@ -12,10 +13,10 @@ struct edb_database {
     EDB_PTR(edb_storage_t, 1) storage;
     EDB_PTR(edb_pager_t, 1) pager;
     EDB_PTR(edb_record_store_t, 1) record_store;
+    EDB_PTR(edb_schema_store_t, 1) schema_store;
 
     edb_file_header_t header;
 };
-
 /* Database initialization */
 
 static edb_result_t edb_database_initialize(EDB_PTR(edb_database_t, 1) db) {
@@ -69,12 +70,32 @@ static edb_result_t edb_database_load(EDB_PTR(edb_database_t, 1) db, uint64_t fi
 
     return EDB_OK;
 }
+/* Persistent schema validation */
 
+static edb_result_t edb_database_validate_schema_root(EDB_PTR(edb_database_t, 1) db) {
+    EDB_PTR(edb_schema_t, 1) schema = NULL;
+
+    edb_result_t result = edb_schema_store_load_root(db->schema_store, &schema);
+
+    if (result == EDB_ERROR_NOT_FOUND) {
+        return EDB_OK;
+    }
+
+    if (result != EDB_OK) {
+        return result;
+    }
+
+    return edb_schema_destroy(schema);
+}
 /* Internal resource cleanup */
 
 static void edb_database_cleanup(EDB_PTR(edb_database_t, 1) db) {
     if (db == NULL) {
         return;
+    }
+
+    if (db->schema_store != NULL) {
+        edb_schema_store_close(db->schema_store);
     }
 
     if (db->record_store != NULL) {
@@ -161,6 +182,25 @@ edb_result_t edb_open(EDB_PTR(const char, 1) path, EDB_PTR(edb_database_t, 2) db
         edb_database_cleanup(instance);
         return result;
     }
+    /* Open schema store */
+
+    result = edb_schema_store_open(instance->pager, &instance->schema_store);
+
+    if (result != EDB_OK) {
+        edb_database_cleanup(instance);
+
+        return result;
+    }
+
+    /* Validate persistent schema root */
+
+    result = edb_database_validate_schema_root(instance);
+
+    if (result != EDB_OK) {
+        edb_database_cleanup(instance);
+
+        return result;
+    }
 
     *db = instance;
 
@@ -172,6 +212,8 @@ edb_result_t edb_close(EDB_PTR(edb_database_t, 1) db) {
         return EDB_ERROR_INVALID_ARG;
     }
 
+    edb_result_t schema_store_result = edb_schema_store_close(db->schema_store);
+
     edb_result_t record_store_result = edb_record_store_close(db->record_store);
 
     edb_result_t pager_result = edb_pager_close(db->pager);
@@ -179,6 +221,10 @@ edb_result_t edb_close(EDB_PTR(edb_database_t, 1) db) {
     edb_result_t storage_result = edb_storage_close(db->storage);
 
     free(db);
+
+    if (schema_store_result != EDB_OK) {
+        return schema_store_result;
+    }
 
     if (record_store_result != EDB_OK) {
         return record_store_result;

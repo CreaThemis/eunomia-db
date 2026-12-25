@@ -71,14 +71,20 @@ include(CTest)
 
 if(BUILD_TESTING)
  # Database Test
- add_executable(edb_test
-  tests/test_database.c
- )
+add_executable(edb_test
+    tests/test_database.c
+)
 
- target_link_libraries(edb_test PRIVATE edb)
+target_include_directories(edb_test PRIVATE
+    ${PROJECT_SOURCE_DIR}/src
+)
 
- add_test(NAME DatabaseTest COMMAND edb_test)
+target_link_libraries(edb_test PRIVATE edb)
 
+add_test(
+    NAME DatabaseTest
+    COMMAND edb_test
+)
  # Storage Test
  add_executable(edb_storage_test
   tests/test_storage.c
@@ -278,21 +284,21 @@ if(BUILD_TESTING)
   COMMAND edb_schema_codec_test
  )
 
- # Page Type Test
- add_executable(edb_page_type_test
-  tests/test_page_type.c
- )
+# Page Type Test
+add_executable(edb_page_type_test
+    tests/test_page_type.c
+)
 
- target_include_directories(edb_page_type_test PRIVATE
-  ${PROJECT_SOURCE_DIR}/src
- )
+target_include_directories(edb_page_type_test PRIVATE
+    ${PROJECT_SOURCE_DIR}/src
+)
 
- target_link_libraries(edb_page_type_test PRIVATE edb)
+target_link_libraries(edb_page_type_test PRIVATE edb)
 
- add_test(
-  NAME PageTypeTest
-  COMMAND edb_page_type_test
- )
+add_test(
+    NAME PageTypeTest
+    COMMAND edb_page_type_test
+)
 
  # Schema Page Test
  add_executable(edb_schema_page_test

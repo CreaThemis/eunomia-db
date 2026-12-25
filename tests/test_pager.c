@@ -340,6 +340,182 @@ static void test_metadata_persistence(void) {
     teardown(&context);
 }
 
+static void test_schema_root_initialize(void) {
+    test_context_t context;
+
+    setup(&context);
+
+    edb_page_id_t root_page_id = 0;
+
+    CHECK(edb_pager_get_schema_root(context.pager, &root_page_id) == EDB_OK);
+
+    CHECK(root_page_id == EDB_INVALID_PAGE_ID);
+
+    teardown(&context);
+}
+
+static void test_schema_root_update(void) {
+    test_context_t context;
+    edb_page_t first;
+    edb_page_t second;
+
+    setup(&context);
+
+    CHECK(edb_pager_allocate(context.pager, &first) == EDB_OK);
+    CHECK(edb_pager_allocate(context.pager, &second) == EDB_OK);
+
+    CHECK(edb_pager_set_schema_root(context.pager, first.id) == EDB_OK);
+
+    CHECK(context.header.schema_page == first.id);
+
+    edb_page_id_t root_page_id = EDB_INVALID_PAGE_ID;
+
+    CHECK(edb_pager_get_schema_root(context.pager, &root_page_id) == EDB_OK);
+
+    CHECK(root_page_id == first.id);
+
+    CHECK(edb_pager_set_schema_root(context.pager, second.id) == EDB_OK);
+
+    CHECK(context.header.schema_page == second.id);
+
+    CHECK(edb_pager_get_schema_root(context.pager, &root_page_id) == EDB_OK);
+
+    CHECK(root_page_id == second.id);
+
+    teardown(&context);
+}
+
+static void test_schema_root_persistence(void) {
+    test_context_t context;
+    edb_page_t page;
+
+    setup(&context);
+
+    CHECK(edb_pager_allocate(context.pager, &page) == EDB_OK);
+
+    const edb_page_id_t expected = page.id;
+
+    CHECK(edb_pager_set_schema_root(context.pager, expected) == EDB_OK);
+
+    close_context(&context);
+
+    CHECK(edb_storage_open(TEST_PATH, &context.storage) == EDB_OK);
+
+    CHECK(edb_file_header_read(context.storage, &context.header) == EDB_OK);
+
+    CHECK(context.header.schema_page == expected);
+
+    CHECK(edb_pager_open(context.storage, &context.header, &context.pager) == EDB_OK);
+
+    edb_page_id_t root_page_id = EDB_INVALID_PAGE_ID;
+
+    CHECK(edb_pager_get_schema_root(context.pager, &root_page_id) == EDB_OK);
+
+    CHECK(root_page_id == expected);
+
+    teardown(&context);
+}
+static void test_schema_root_clear(void) {
+    test_context_t context;
+    edb_page_t page;
+
+    setup(&context);
+
+    CHECK(edb_pager_allocate(context.pager, &page) == EDB_OK);
+
+    CHECK(edb_pager_set_schema_root(context.pager, page.id) == EDB_OK);
+
+    CHECK(edb_pager_set_schema_root(context.pager, EDB_INVALID_PAGE_ID) == EDB_OK);
+
+    CHECK(context.header.schema_page == EDB_INVALID_PAGE_ID);
+
+    close_context(&context);
+
+    CHECK(edb_storage_open(TEST_PATH, &context.storage) == EDB_OK);
+
+    CHECK(edb_file_header_read(context.storage, &context.header) == EDB_OK);
+
+    CHECK(context.header.schema_page == EDB_INVALID_PAGE_ID);
+
+    CHECK(edb_pager_open(context.storage, &context.header, &context.pager) == EDB_OK);
+
+    teardown(&context);
+}
+
+static void test_schema_root_invalid_page(void) {
+    test_context_t context;
+    edb_page_t page;
+
+    setup(&context);
+
+    CHECK(edb_pager_allocate(context.pager, &page) == EDB_OK);
+
+    CHECK(edb_pager_set_schema_root(context.pager, page.id) == EDB_OK);
+
+    const edb_page_id_t expected = page.id;
+
+    CHECK(edb_pager_set_schema_root(context.pager, EDB_METADATA_PAGE_ID) == EDB_ERROR_INVALID_ARG);
+
+    CHECK(edb_pager_set_schema_root(context.pager, 999) == EDB_ERROR_NOT_FOUND);
+
+    CHECK(edb_pager_set_schema_root(context.pager, edb_pager_page_count(context.pager)) == EDB_ERROR_NOT_FOUND);
+
+    CHECK(context.header.schema_page == expected);
+
+    edb_file_header_t persisted;
+
+    CHECK(edb_file_header_read(context.storage, &persisted) == EDB_OK);
+
+    CHECK(persisted.schema_page == expected);
+
+    teardown(&context);
+}
+static void test_schema_root_allocation_preservation(void) {
+    test_context_t context;
+    edb_page_t root;
+    edb_page_t page;
+
+    setup(&context);
+
+    CHECK(edb_pager_allocate(context.pager, &root) == EDB_OK);
+
+    CHECK(edb_pager_set_schema_root(context.pager, root.id) == EDB_OK);
+
+    for (size_t i = 0; i < 10; ++i) {
+        CHECK(edb_pager_allocate(context.pager, &page) == EDB_OK);
+
+        CHECK(context.header.schema_page == root.id);
+    }
+
+    CHECK(edb_pager_page_count(context.pager) == 12);
+
+    edb_file_header_t persisted;
+
+    CHECK(edb_file_header_read(context.storage, &persisted) == EDB_OK);
+
+    CHECK(persisted.page_count == 12);
+    CHECK(persisted.schema_page == root.id);
+
+    teardown(&context);
+}
+static void test_schema_root_invalid_arguments(void) {
+    test_context_t context;
+
+    setup(&context);
+
+    edb_page_id_t root_page_id = 0;
+
+    CHECK(edb_pager_get_schema_root(NULL, &root_page_id) == EDB_ERROR_INVALID_ARG);
+
+    CHECK(root_page_id == EDB_INVALID_PAGE_ID);
+
+    CHECK(edb_pager_get_schema_root(context.pager, NULL) == EDB_ERROR_INVALID_ARG);
+
+    CHECK(edb_pager_set_schema_root(NULL, EDB_INVALID_PAGE_ID) == EDB_ERROR_INVALID_ARG);
+
+    teardown(&context);
+}
+
 int main(void) {
     test_initialize();
     test_allocate();
@@ -352,6 +528,13 @@ int main(void) {
     test_metadata_persistence();
     test_invalid_page();
     test_invalid_arguments();
+    test_schema_root_initialize();
+    test_schema_root_update();
+    test_schema_root_persistence();
+    test_schema_root_clear();
+    test_schema_root_invalid_page();
+    test_schema_root_allocation_preservation();
+    test_schema_root_invalid_arguments();
 
     printf("All pager tests passed.\n");
 

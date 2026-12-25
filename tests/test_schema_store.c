@@ -633,6 +633,199 @@ static void test_invalid_arguments(void) {
 
     teardown(&context);
 }
+static void test_root_not_found(void) {
+    test_context_t context;
+
+    setup(&context);
+
+    EDB_PTR(edb_schema_t, 1) schema = NULL;
+
+    CHECK(edb_schema_store_load_root(context.store, &schema) == EDB_ERROR_NOT_FOUND);
+
+    CHECK(schema == NULL);
+
+    teardown(&context);
+}
+
+static void test_save_load_root(void) {
+    test_context_t context;
+
+    setup(&context);
+
+    EDB_PTR(edb_schema_t, 1) original = create_schema();
+    EDB_PTR(edb_schema_t, 1) loaded = NULL;
+
+    CHECK(edb_schema_store_save_root(context.store, original) == EDB_OK);
+
+    CHECK(context.header.schema_page != EDB_INVALID_PAGE_ID);
+
+    CHECK(edb_schema_store_load_root(context.store, &loaded) == EDB_OK);
+
+    CHECK(loaded != NULL);
+
+    verify_schema(original, loaded);
+
+    CHECK(edb_schema_destroy(loaded) == EDB_OK);
+    CHECK(edb_schema_destroy(original) == EDB_OK);
+
+    teardown(&context);
+}
+static void test_root_multi_page_persistence(void) {
+    test_context_t context;
+
+    setup(&context);
+
+    EDB_PTR(edb_schema_t, 1) original = create_large_schema(32);
+
+    CHECK(edb_schema_store_save_root(context.store, original) == EDB_OK);
+
+    const edb_page_id_t expected = context.header.schema_page;
+
+    CHECK(expected != EDB_INVALID_PAGE_ID);
+    CHECK(edb_pager_page_count(context.pager) > 2);
+
+    close_context(&context);
+    reopen_context(&context);
+
+    CHECK(context.header.schema_page == expected);
+
+    EDB_PTR(edb_schema_t, 1) loaded = NULL;
+
+    CHECK(edb_schema_store_load_root(context.store, &loaded) == EDB_OK);
+
+    verify_schema(original, loaded);
+
+    CHECK(edb_schema_destroy(loaded) == EDB_OK);
+    CHECK(edb_schema_destroy(original) == EDB_OK);
+
+    teardown(&context);
+}
+static void test_root_replacement(void) {
+    test_context_t context;
+
+    setup(&context);
+
+    EDB_PTR(edb_schema_t, 1) first = create_schema();
+    EDB_PTR(edb_schema_t, 1) second = create_large_schema(32);
+    EDB_PTR(edb_schema_t, 1) loaded = NULL;
+
+    CHECK(edb_schema_store_save_root(context.store, first) == EDB_OK);
+
+    const edb_page_id_t first_root = context.header.schema_page;
+
+    CHECK(edb_schema_store_save_root(context.store, second) == EDB_OK);
+
+    const edb_page_id_t second_root = context.header.schema_page;
+
+    CHECK(first_root != second_root);
+
+    close_context(&context);
+    reopen_context(&context);
+
+    CHECK(context.header.schema_page == second_root);
+
+    CHECK(edb_schema_store_load_root(context.store, &loaded) == EDB_OK);
+
+    verify_schema(second, loaded);
+
+    CHECK(edb_schema_destroy(loaded) == EDB_OK);
+
+    loaded = NULL;
+
+    /* Old schema pages remain readable. */
+
+    CHECK(edb_schema_store_load(context.store, first_root, &loaded) == EDB_OK);
+
+    verify_schema(first, loaded);
+
+    CHECK(edb_schema_destroy(loaded) == EDB_OK);
+    CHECK(edb_schema_destroy(first) == EDB_OK);
+    CHECK(edb_schema_destroy(second) == EDB_OK);
+
+    teardown(&context);
+}
+static void test_root_failed_save_preservation(void) {
+    test_context_t context;
+
+    setup(&context);
+
+    EDB_PTR(edb_schema_t, 1) original = create_schema();
+    EDB_PTR(edb_schema_t, 1) invalid = NULL;
+    EDB_PTR(edb_schema_t, 1) loaded = NULL;
+
+    CHECK(edb_schema_store_save_root(context.store, original) == EDB_OK);
+
+    const edb_page_id_t expected = context.header.schema_page;
+
+    const uint64_t page_count = edb_pager_page_count(context.pager);
+
+    CHECK(edb_schema_create("invalid", &invalid) == EDB_OK);
+
+    /* A schema without columns cannot be persisted. */
+
+    CHECK(edb_schema_store_save_root(context.store, invalid) == EDB_ERROR_CONSTRAINT);
+
+    CHECK(context.header.schema_page == expected);
+
+    CHECK(edb_pager_page_count(context.pager) == page_count);
+
+    close_context(&context);
+    reopen_context(&context);
+
+    CHECK(context.header.schema_page == expected);
+
+    CHECK(edb_schema_store_load_root(context.store, &loaded) == EDB_OK);
+
+    verify_schema(original, loaded);
+
+    CHECK(edb_schema_destroy(loaded) == EDB_OK);
+    CHECK(edb_schema_destroy(invalid) == EDB_OK);
+    CHECK(edb_schema_destroy(original) == EDB_OK);
+
+    teardown(&context);
+}
+static void test_root_corrupted_reference(void) {
+    test_context_t context;
+    edb_page_t page;
+
+    setup(&context);
+
+    CHECK(edb_pager_allocate(context.pager, &page) == EDB_OK);
+
+    /* Publish an uninitialized page as the root. */
+
+    CHECK(edb_pager_set_schema_root(context.pager, page.id) == EDB_OK);
+
+    EDB_PTR(edb_schema_t, 1) loaded = NULL;
+
+    CHECK(edb_schema_store_load_root(context.store, &loaded) == EDB_ERROR_CORRUPTED);
+
+    CHECK(loaded == NULL);
+
+    teardown(&context);
+}
+static void test_root_invalid_arguments(void) {
+    test_context_t context;
+
+    setup(&context);
+
+    EDB_PTR(edb_schema_t, 1) schema = create_schema();
+    EDB_PTR(edb_schema_t, 1) loaded = NULL;
+
+    CHECK(edb_schema_store_save_root(NULL, schema) == EDB_ERROR_INVALID_ARG);
+
+    CHECK(edb_schema_store_save_root(context.store, NULL) == EDB_ERROR_INVALID_ARG);
+
+    CHECK(edb_schema_store_load_root(NULL, &loaded) == EDB_ERROR_INVALID_ARG);
+
+    CHECK(loaded == NULL);
+
+    CHECK(edb_schema_store_load_root(context.store, NULL) == EDB_ERROR_INVALID_ARG);
+
+    CHECK(edb_schema_destroy(schema) == EDB_OK);
+
+    teardown(&context);
+}
 
 int main(void) {
     test_open_close();
@@ -651,6 +844,13 @@ int main(void) {
     test_corrupted_payload();
     test_invalid_schema();
     test_invalid_arguments();
+    test_root_not_found();
+    test_save_load_root();
+    test_root_multi_page_persistence();
+    test_root_replacement();
+    test_root_failed_save_preservation();
+    test_root_corrupted_reference();
+    test_root_invalid_arguments();
 
     printf("All schema store tests passed.\n");
 
